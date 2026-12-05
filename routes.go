@@ -23,15 +23,15 @@ func registerResourceLookupRoutes(router fiber.Router, config *Config, service *
 	router.Get("/:resource/:resource_id/categories", func(c fiber.Ctx) error {
 		resource := c.Params("resource")
 		if !config.IsAllowedType(resource) {
-			return fiber.NewError(400, "resource type is not allowed")
+			return fiber.NewError(fiber.StatusBadRequest, "resource type is not allowed")
 		}
 		resourceID, err := uuid.Parse(c.Params("resource_id"))
 		if err != nil {
-			return fiber.NewError(400, "invalid resource_id")
+			return fiber.NewError(fiber.StatusBadRequest, "invalid resource_id")
 		}
 		categories, err := service.GetCategoriesForResource(c.Context(), resource, resourceID)
 		if err != nil {
-			return fiber.NewError(500, "failed to fetch categories")
+			return fiber.NewError(fiber.StatusInternalServerError, "failed to fetch categories")
 		}
 		return c.JSON(catConverter.ModelsToResponseDTOs(categories))
 	})
@@ -39,15 +39,15 @@ func registerResourceLookupRoutes(router fiber.Router, config *Config, service *
 	router.Get("/:resource/:resource_id/tags", func(c fiber.Ctx) error {
 		resource := c.Params("resource")
 		if !config.IsAllowedType(resource) {
-			return fiber.NewError(400, "resource type is not allowed")
+			return fiber.NewError(fiber.StatusBadRequest, "resource type is not allowed")
 		}
 		resourceID, err := uuid.Parse(c.Params("resource_id"))
 		if err != nil {
-			return fiber.NewError(400, "invalid resource_id")
+			return fiber.NewError(fiber.StatusBadRequest, "invalid resource_id")
 		}
 		tags, err := service.GetTagsForResource(c.Context(), resource, resourceID)
 		if err != nil {
-			return fiber.NewError(500, "failed to fetch tags")
+			return fiber.NewError(fiber.StatusInternalServerError, "failed to fetch tags")
 		}
 		return c.JSON(tagConverter.ModelsToResponseDTOs(tags))
 	})

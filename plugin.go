@@ -3,12 +3,19 @@ package taxonomy
 import (
 	"github.com/gofiber/fiber/v3"
 	"github.com/nicolasbonnici/gorest-taxonomy/migrations"
-	"github.com/nicolasbonnici/gorest/auth/jwt"
-	authmiddleware "github.com/nicolasbonnici/gorest/auth/middleware"
-	gorestconfig "github.com/nicolasbonnici/gorest/config"
 	"github.com/nicolasbonnici/gorest/database"
 	"github.com/nicolasbonnici/gorest/logger"
 	"github.com/nicolasbonnici/gorest/plugin"
+)
+
+const modulePath = "github.com/nicolasbonnici/gorest-taxonomy"
+
+var (
+	_ plugin.Plugin            = (*TaxonomyPlugin)(nil)
+	_ plugin.EndpointSetup     = (*TaxonomyPlugin)(nil)
+	_ plugin.ManifestProvider  = (*TaxonomyPlugin)(nil)
+	_ plugin.MigrationProvider = (*TaxonomyPlugin)(nil)
+	_ plugin.OpenAPIProvider   = (*TaxonomyPlugin)(nil)
 )
 
 type TaxonomyPlugin struct {
@@ -33,58 +40,37 @@ func (p *TaxonomyPlugin) Name() string {
 	return "taxonomy"
 }
 
-func (p *TaxonomyPlugin) Initialize(config map[string]interface{}) error {
-	p.config = DefaultConfig()
-
-	if db, ok := config["database"].(database.Database); ok {
-		p.db = db
-		p.config.Database = db
+func (p *TaxonomyPlugin) Manifest() plugin.Manifest {
+	write := []plugin.Route{}
+	for _, base := range []string{"/categories", "/tags"} {
+		write = append(write,
+			plugin.Route{Method: fiber.MethodPost, Path: base},
+			plugin.Route{Method: fiber.MethodPut, Path: base + "/:id"},
+			plugin.Route{Method: fiber.MethodDelete, Path: base + "/:id"},
+			plugin.Route{Method: fiber.MethodPost, Path: base + "/:id/resources"},
+			plugin.Route{Method: fiber.MethodDelete, Path: base + "/:id/resources/:resource/:resource_id"},
+		)
 	}
-
-	if appCfg, ok := config["config"].(*gorestconfig.Config); ok && appCfg.Auth.Enabled && p.db != nil {
-		jwtSvc := jwt.NewService(appCfg.Auth.JWTSecret, appCfg.Auth.JWTTTL)
-		p.config.AuthMiddleware = authmiddleware.OptionalAuthMiddleware(jwtSvc, p.db)
+	return plugin.Manifest{
+		Version:     plugin.ModuleVersion(modulePath),
+		GoREST:      ">=0.8.0 <0.9.0",
+		WriteRoutes: write,
 	}
+}
 
-	if allowedTypes, ok := config["allowed_types"].([]interface{}); ok {
-		types := make([]string, 0, len(allowedTypes))
-		for _, t := range allowedTypes {
-			if str, ok := t.(string); ok {
-				types = append(types, str)
-			}
-		}
-		if len(types) > 0 {
-			p.config.AllowedTypes = types
-		}
-	}
-
-	if maxDepth, ok := config["max_depth"].(int); ok {
-		p.config.MaxDepth = maxDepth
-	}
-
-	if paginationLimit, ok := config["pagination_limit"].(int); ok {
-		p.config.PaginationLimit = paginationLimit
-	}
-
-	if maxPaginationLimit, ok := config["max_pagination_limit"].(int); ok {
-		p.config.MaxPaginationLimit = maxPaginationLimit
-	}
-
-	if err := p.config.Validate(); err != nil {
+func (p *TaxonomyPlugin) Initialize(raw map[string]any) error {
+	cfg, env, err := plugin.DecodeConfig[Config](raw)
+	if err != nil {
 		return err
 	}
+	cfg.Database = env.DB
+	cfg.AuthMiddleware = env.AuthMiddleware()
+	p.config, p.db = *cfg, env.DB
 
 	if p.db != nil {
 		p.service = NewTaxonomyService(p.db, &p.config)
 	}
-
 	return nil
-}
-
-func (p *TaxonomyPlugin) Handler() fiber.Handler {
-	return func(c fiber.Ctx) error {
-		return c.Next()
-	}
 }
 
 func (p *TaxonomyPlugin) SetupEndpoints(router fiber.Router) error {
@@ -99,12 +85,8 @@ func (p *TaxonomyPlugin) SetupEndpoints(router fiber.Router) error {
 	return nil
 }
 
-func (p *TaxonomyPlugin) MigrationSource() interface{} {
+func (p *TaxonomyPlugin) MigrationSource() any {
 	return migrations.GetMigrations()
-}
-
-func (p *TaxonomyPlugin) Dependencies() []string {
-	return []string{}
 }
 
 func (p *TaxonomyPlugin) MigrationDependencies() []string {
