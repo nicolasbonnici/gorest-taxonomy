@@ -3,17 +3,18 @@ package taxonomy
 import (
 	"errors"
 	"fmt"
+	"github.com/nicolasbonnici/gorest/rbac"
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/nicolasbonnici/gorest/database"
 )
 
 type Config struct {
-	Database           database.Database
-	AllowedTypes       []string `json:"allowed_types" yaml:"allowed_types"`
-	MaxDepth           int      `json:"max_depth" yaml:"max_depth"`
-	PaginationLimit    int      `json:"pagination_limit" yaml:"pagination_limit"`
-	MaxPaginationLimit int      `json:"max_pagination_limit" yaml:"max_pagination_limit"`
+	Database           database.Database `json:"-" yaml:"-"`
+	AllowedTypes       []string          `json:"allowed_types" yaml:"allowed_types"`
+	MaxDepth           int               `json:"max_depth" yaml:"max_depth"`
+	PaginationLimit    int               `json:"pagination_limit" yaml:"pagination_limit"`
+	MaxPaginationLimit int               `json:"max_pagination_limit" yaml:"max_pagination_limit"`
 
 	// Reads are public; every mutation requires one of WriteRoles or the
 	// superuser role. Before v0.7 the mutating routes carried no guard at all,
@@ -29,7 +30,13 @@ type Config struct {
 }
 
 func DefaultConfig() Config {
-	return Config{
+	var c Config
+	c.SetDefaults()
+	return c
+}
+
+func (c *Config) SetDefaults() {
+	*c = Config{
 		AllowedTypes:       []string{"post"},
 		MaxDepth:           5,
 		PaginationLimit:    25,
@@ -95,4 +102,13 @@ func (c *Config) IsAllowedType(t string) bool {
 		}
 	}
 	return false
+}
+
+func (c *Config) chains() rbac.ChainConfig {
+	return rbac.ChainConfig{
+		AuthMiddleware: c.AuthMiddleware,
+		RoleHierarchy:  c.RoleHierarchy,
+		SuperuserRole:  c.SuperuserRole,
+		WriteRoles:     c.WriteRoles,
+	}
 }

@@ -7,6 +7,8 @@ import (
 	"testing"
 
 	"github.com/gofiber/fiber/v3"
+	gorestplugin "github.com/nicolasbonnici/gorest/plugin"
+	"github.com/nicolasbonnici/gorest/pluginloader"
 	"github.com/nicolasbonnici/gorest/rbac"
 )
 
@@ -110,5 +112,27 @@ func TestTaxonomyReadsStayPublic(t *testing.T) {
 		if resp.StatusCode != http.StatusOK {
 			t.Errorf("GET %s status = %d, want 200", path, resp.StatusCode)
 		}
+	}
+}
+
+// The loader refuses unguarded write routes from v0.8.0; mounting through it
+// in strict mode proves every mutation carries an RBAC guard.
+func TestWriteRoutesPassTheLoaderCheck(t *testing.T) {
+	prev := pluginloader.StrictWriteGuards
+	pluginloader.StrictWriteGuards = true
+	t.Cleanup(func() { pluginloader.StrictWriteGuards = prev })
+
+	db, _ := setupServiceTestDB(t)
+	t.Cleanup(func() { _ = db.Close() })
+	p := NewPlugin().(*TaxonomyPlugin)
+	if err := p.Initialize(map[string]any{"database": db}); err != nil {
+		t.Fatal(err)
+	}
+	registry := gorestplugin.NewPluginRegistry()
+	registry.Register(p)
+	app := fiber.New()
+
+	if err := pluginloader.SetupPluginEndpoints(registry, app, app.Group("/v1")); err != nil {
+		t.Fatal(err)
 	}
 }
